@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { Hono } from 'hono'
 import { poweredBy } from 'hono/powered-by'
+import { parseIslandProps } from '../src/island-props'
 import { createApp } from '../src/server'
 
 describe('Basic', () => {
@@ -109,8 +110,12 @@ describe('Basic', () => {
         path: '/app/nested',
         method: 'GET',
       },
+      {
+        path: '/rich-detail',
+        method: 'GET',
+      },
     ]
-    expect(app.routes).toHaveLength(69)
+    expect(app.routes).toHaveLength(72)
     expect(app.routes).toEqual(
       expect.arrayContaining(
         routes.map(({ path, method }) => {
@@ -267,7 +272,7 @@ describe('With preserved', () => {
     expect(res.status).toBe(200)
     // hono/jsx escape a single quote to &#39;
     expect(await res.text()).toBe(
-      '<!DOCTYPE html><html><head><title></title><script type="module" async="" src="/app/client.ts"></script></head><body><honox-island component-name="/mocks/app/islands/Counter.tsx" data-serialized-props="{&quot;initial&quot;:5,&quot;id&quot;:&quot;first&quot;}"><div id="first"><p>Counter</p><p>Count: 5</p><button>Increment</button></div></honox-island><honox-island component-name="/mocks/app/islands/Counter.tsx" data-serialized-props="{&quot;initial&quot;:10}"><div id=""><p>Counter</p><p>Count: 10</p><button>Increment</button><div id=""><p>Counter</p><p>Count: 15</p><button>Increment</button></div></div><template data-hono-template="children"><honox-island component-name="/mocks/app/islands/Counter.tsx" data-serialized-props="{&quot;initial&quot;:15}"><div id=""><honox-island component-name="/mocks/app/islands/Badge.tsx" data-serialized-props="{&quot;name&quot;:&quot;Counter&quot;}"><p>Counter</p></honox-island><p>Count: 15</p><button>Increment</button></div></honox-island></template></honox-island><honox-island component-name="/mocks/app/islands/NamedCounter.tsx" component-export="NamedCounter" data-serialized-props="{&quot;initial&quot;:30,&quot;id&quot;:&quot;named&quot;}"><div id="named"><p>Counter</p><p>Count: 30</p><button>Increment</button></div></honox-island><honox-island component-name="/mocks/app/islands/Counter.tsx" data-serialized-props="{&quot;initial&quot;:20}"><div id=""><p>Counter</p><p>Count: 20</p><button>Increment</button><div id=""><p>Counter</p><p>Count: 30</p><button>Increment</button></div><div><div id="slot"><p>Counter</p><p>Count: 25</p><button>Increment</button></div></div></div><template data-hono-template="slot"><honox-island component-name="/mocks/app/islands/Counter.tsx" data-serialized-props="{&quot;id&quot;:&quot;slot&quot;,&quot;initial&quot;:25}"><div id="slot"><honox-island component-name="/mocks/app/islands/Badge.tsx" data-serialized-props="{&quot;name&quot;:&quot;Counter&quot;}"><p>Counter</p></honox-island><p>Count: 25</p><button>Increment</button></div></honox-island></template><template data-hono-template="children"><honox-island component-name="/mocks/app/islands/Counter.tsx" data-serialized-props="{&quot;initial&quot;:30}"><div id=""><honox-island component-name="/mocks/app/islands/Badge.tsx" data-serialized-props="{&quot;name&quot;:&quot;Counter&quot;}"><p>Counter</p></honox-island><p>Count: 30</p><button>Increment</button></div></honox-island></template></honox-island></body></html>'
+      '<!DOCTYPE html><html><head><title></title><script type="module" async="" src="/app/client.ts"></script></head><body><honox-island component-name="/mocks/app/islands/Counter.tsx" data-serialized-props="{&quot;format&quot;:&quot;honox/island-props&quot;,&quot;version&quot;:1,&quot;data&quot;:{&quot;initial&quot;:5,&quot;id&quot;:&quot;first&quot;}}"><div id="first"><p>Counter</p><p>Count: 5</p><button>Increment</button></div></honox-island><honox-island component-name="/mocks/app/islands/Counter.tsx" data-serialized-props="{&quot;format&quot;:&quot;honox/island-props&quot;,&quot;version&quot;:1,&quot;data&quot;:{&quot;initial&quot;:10}}"><div id=""><p>Counter</p><p>Count: 10</p><button>Increment</button><div id=""><p>Counter</p><p>Count: 15</p><button>Increment</button></div></div><template data-hono-template="children"><honox-island component-name="/mocks/app/islands/Counter.tsx" data-serialized-props="{&quot;format&quot;:&quot;honox/island-props&quot;,&quot;version&quot;:1,&quot;data&quot;:{&quot;initial&quot;:15}}"><div id=""><honox-island component-name="/mocks/app/islands/Badge.tsx" data-serialized-props="{&quot;format&quot;:&quot;honox/island-props&quot;,&quot;version&quot;:1,&quot;data&quot;:{&quot;name&quot;:&quot;Counter&quot;}}"><p>Counter</p></honox-island><p>Count: 15</p><button>Increment</button></div></honox-island></template></honox-island><honox-island component-name="/mocks/app/islands/NamedCounter.tsx" component-export="NamedCounter" data-serialized-props="{&quot;format&quot;:&quot;honox/island-props&quot;,&quot;version&quot;:1,&quot;data&quot;:{&quot;initial&quot;:30,&quot;id&quot;:&quot;named&quot;}}"><div id="named"><p>Counter</p><p>Count: 30</p><button>Increment</button></div></honox-island><honox-island component-name="/mocks/app/islands/Counter.tsx" data-serialized-props="{&quot;format&quot;:&quot;honox/island-props&quot;,&quot;version&quot;:1,&quot;data&quot;:{&quot;initial&quot;:20}}"><div id=""><p>Counter</p><p>Count: 20</p><button>Increment</button><div id=""><p>Counter</p><p>Count: 30</p><button>Increment</button></div><div><div id="slot"><p>Counter</p><p>Count: 25</p><button>Increment</button></div></div></div><template data-hono-template="slot"><honox-island component-name="/mocks/app/islands/Counter.tsx" data-serialized-props="{&quot;format&quot;:&quot;honox/island-props&quot;,&quot;version&quot;:1,&quot;data&quot;:{&quot;id&quot;:&quot;slot&quot;,&quot;initial&quot;:25}}"><div id="slot"><honox-island component-name="/mocks/app/islands/Badge.tsx" data-serialized-props="{&quot;format&quot;:&quot;honox/island-props&quot;,&quot;version&quot;:1,&quot;data&quot;:{&quot;name&quot;:&quot;Counter&quot;}}"><p>Counter</p></honox-island><p>Count: 25</p><button>Increment</button></div></honox-island></template><template data-hono-template="children"><honox-island component-name="/mocks/app/islands/Counter.tsx" data-serialized-props="{&quot;format&quot;:&quot;honox/island-props&quot;,&quot;version&quot;:1,&quot;data&quot;:{&quot;initial&quot;:30}}"><div id=""><honox-island component-name="/mocks/app/islands/Badge.tsx" data-serialized-props="{&quot;format&quot;:&quot;honox/island-props&quot;,&quot;version&quot;:1,&quot;data&quot;:{&quot;name&quot;:&quot;Counter&quot;}}"><p>Counter</p></honox-island><p>Count: 30</p><button>Increment</button></div></honox-island></template></honox-island></body></html>'
     )
   })
 
@@ -275,7 +280,7 @@ describe('With preserved', () => {
     const res = await app.request('/interaction/anywhere')
     expect(res.status).toBe(200)
     expect(await res.text()).toBe(
-      '<!DOCTYPE html><html><head><title></title><script type="module" async="" src="/app/client.ts"></script></head><body><honox-island component-name="/mocks/app/components/$counter.tsx" data-serialized-props="{&quot;initial&quot;:5}"><div><p>Count: 5</p><button>Increment</button></div></honox-island></body></html>'
+      '<!DOCTYPE html><html><head><title></title><script type="module" async="" src="/app/client.ts"></script></head><body><honox-island component-name="/mocks/app/components/$counter.tsx" data-serialized-props="{&quot;format&quot;:&quot;honox/island-props&quot;,&quot;version&quot;:1,&quot;data&quot;:{&quot;initial&quot;:5}}"><div><p>Count: 5</p><button>Increment</button></div></honox-island></body></html>'
     )
   })
 
@@ -294,7 +299,7 @@ describe('With preserved', () => {
          <body>
             <div>
                <h1>Nested Island Test</h1>
-               <honox-island component-name="/mocks/app/islands/Counter.tsx" data-serialized-props="{}">
+               <honox-island component-name="/mocks/app/islands/Counter.tsx" data-serialized-props="{&quot;format&quot;:&quot;honox/island-props&quot;,&quot;version&quot;:1,&quot;data&quot;:{}}">
                   <div id="">
                      <p>Counter</p>
                      <p>Count: 0</p>
@@ -313,7 +318,7 @@ describe('With preserved', () => {
     expect(res.status).toBe(200)
     // hono/jsx escape a single quote to &#39;
     expect(await res.text()).toBe(
-      '<!DOCTYPE html><html><head><title></title><script type="module" async="" src="/app/client.ts"></script></head><body><honox-island component-name="/mocks/app/routes/directory/_Counter.island.tsx" data-serialized-props="{&quot;id&quot;:&quot;under-score&quot;,&quot;initial&quot;:5}"><div id="under-score"><p>UnderScoreCount: 5</p><button>UnderScore Increment</button></div></honox-island><honox-island component-name="/mocks/app/routes/directory/$counter.tsx" data-serialized-props="{&quot;id&quot;:&quot;dollar&quot;,&quot;initial&quot;:5}"><div id="dollar"><p>DollarCount: 5</p><button>Dollar Increment</button></div></honox-island></body></html>'
+      '<!DOCTYPE html><html><head><title></title><script type="module" async="" src="/app/client.ts"></script></head><body><honox-island component-name="/mocks/app/routes/directory/_Counter.island.tsx" data-serialized-props="{&quot;format&quot;:&quot;honox/island-props&quot;,&quot;version&quot;:1,&quot;data&quot;:{&quot;id&quot;:&quot;under-score&quot;,&quot;initial&quot;:5}}"><div id="under-score"><p>UnderScoreCount: 5</p><button>UnderScore Increment</button></div></honox-island><honox-island component-name="/mocks/app/routes/directory/$counter.tsx" data-serialized-props="{&quot;format&quot;:&quot;honox/island-props&quot;,&quot;version&quot;:1,&quot;data&quot;:{&quot;id&quot;:&quot;dollar&quot;,&quot;initial&quot;:5}}"><div id="dollar"><p>DollarCount: 5</p><button>Dollar Increment</button></div></honox-island></body></html>'
     )
   })
 
@@ -523,7 +528,7 @@ describe('<Script /> component', () => {
       const res = await app.request('/')
       expect(res.status).toBe(200)
       expect(await res.text()).toBe(
-        '<html><head><script type="module" src="/static/client-abc.js"></script></head><body><main><honox-island component-name="/mocks/app-script/islands/Component.tsx" data-serialized-props="{}"><p>Component</p></honox-island></main></body></html>'
+        '<html><head><script type="module" src="/static/client-abc.js"></script></head><body><main><honox-island component-name="/mocks/app-script/islands/Component.tsx" data-serialized-props="{&quot;format&quot;:&quot;honox/island-props&quot;,&quot;version&quot;:1,&quot;data&quot;:{}}"><p>Component</p></honox-island></main></body></html>'
       )
     })
 
@@ -531,7 +536,7 @@ describe('<Script /> component', () => {
       const res = await app.request('/classic')
       expect(res.status).toBe(200)
       expect(await res.text()).toBe(
-        '<html><head><script type="module" src="/static/client-abc.js"></script></head><body><main><honox-island component-name="/mocks/app-script/islands/Component.tsx" data-serialized-props="{}"><p>Component</p></honox-island></main></body></html>'
+        '<html><head><script type="module" src="/static/client-abc.js"></script></head><body><main><honox-island component-name="/mocks/app-script/islands/Component.tsx" data-serialized-props="{&quot;format&quot;:&quot;honox/island-props&quot;,&quot;version&quot;:1,&quot;data&quot;:{}}"><p>Component</p></honox-island></main></body></html>'
       )
     })
 
@@ -551,7 +556,7 @@ describe('<Script /> component', () => {
         const res = await app.request('/')
         expect(res.status).toBe(200)
         expect(await res.text()).toBe(
-          '<html><head><script type="module" src="/base/path/static/client-abc.js"></script></head><body><main><honox-island component-name="/mocks/app-script/islands/Component.tsx" data-serialized-props="{}"><p>Component</p></honox-island></main></body></html>'
+          '<html><head><script type="module" src="/base/path/static/client-abc.js"></script></head><body><main><honox-island component-name="/mocks/app-script/islands/Component.tsx" data-serialized-props="{&quot;format&quot;:&quot;honox/island-props&quot;,&quot;version&quot;:1,&quot;data&quot;:{}}"><p>Component</p></honox-island></main></body></html>'
         )
       })
     })
@@ -572,7 +577,7 @@ describe('<Script /> component', () => {
         const res = await app.request('/')
         expect(res.status).toBe(200)
         expect(await res.text()).toBe(
-          '<html><head><script type="module" src="/base/path/static/client-abc.js"></script></head><body><main><honox-island component-name="/mocks/app-script/islands/Component.tsx" data-serialized-props="{}"><p>Component</p></honox-island></main></body></html>'
+          '<html><head><script type="module" src="/base/path/static/client-abc.js"></script></head><body><main><honox-island component-name="/mocks/app-script/islands/Component.tsx" data-serialized-props="{&quot;format&quot;:&quot;honox/island-props&quot;,&quot;version&quot;:1,&quot;data&quot;:{}}"><p>Component</p></honox-island></main></body></html>'
         )
       })
     })
@@ -593,7 +598,7 @@ describe('<Script /> component', () => {
         const res = await app.request('/')
         expect(res.status).toBe(200)
         expect(await res.text()).toBe(
-          '<html><head><script type="module" src="https://example.com/base/path/static/client-abc.js"></script></head><body><main><honox-island component-name="/mocks/app-script/islands/Component.tsx" data-serialized-props="{}"><p>Component</p></honox-island></main></body></html>'
+          '<html><head><script type="module" src="https://example.com/base/path/static/client-abc.js"></script></head><body><main><honox-island component-name="/mocks/app-script/islands/Component.tsx" data-serialized-props="{&quot;format&quot;:&quot;honox/island-props&quot;,&quot;version&quot;:1,&quot;data&quot;:{}}"><p>Component</p></honox-island></main></body></html>'
         )
       })
     })
@@ -614,7 +619,7 @@ describe('<Script /> component', () => {
       const res = await app.request('/')
       expect(res.status).toBe(200)
       expect(await res.text()).toBe(
-        '<html><body><main><honox-island component-name="/mocks/app-script/islands/Component.tsx" data-serialized-props="{}"><p>Component</p></honox-island></main><script type="module" async="" src="/static/client-abc.js"></script></body></html>'
+        '<html><body><main><honox-island component-name="/mocks/app-script/islands/Component.tsx" data-serialized-props="{&quot;format&quot;:&quot;honox/island-props&quot;,&quot;version&quot;:1,&quot;data&quot;:{}}"><p>Component</p></honox-island></main><script type="module" async="" src="/static/client-abc.js"></script></body></html>'
       )
     })
   })
@@ -634,7 +639,7 @@ describe('<Script /> component', () => {
       const res = await app.request('/')
       expect(res.status).toBe(200)
       expect(await res.text()).toBe(
-        '<html><body><main><honox-island component-name="/mocks/app-script/islands/Component.tsx" data-serialized-props="{}"><p>Component</p></honox-island></main><script type="module" src="/static/client-abc.js" nonce="hono"></script></body></html>'
+        '<html><body><main><honox-island component-name="/mocks/app-script/islands/Component.tsx" data-serialized-props="{&quot;format&quot;:&quot;honox/island-props&quot;,&quot;version&quot;:1,&quot;data&quot;:{}}"><p>Component</p></honox-island></main><script type="module" src="/static/client-abc.js" nonce="hono"></script></body></html>'
       )
     })
   })
@@ -747,7 +752,7 @@ describe('<HasIslands /> Component with path aliases', () => {
     const res = await app.request('/has-islands')
     expect(res.status).toBe(200)
     expect(await res.text()).toBe(
-      '<html><body><honox-island component-name="/mocks/app-alias/islands/Counter.tsx" data-serialized-props="{}"><div>Counter</div></honox-island><script type="module" async="" src="/app/client.ts"></script></body></html>'
+      '<html><body><honox-island component-name="/mocks/app-alias/islands/Counter.tsx" data-serialized-props="{&quot;format&quot;:&quot;honox/island-props&quot;,&quot;version&quot;:1,&quot;data&quot;:{}}"><div>Counter</div></honox-island><script type="module" async="" src="/app/client.ts"></script></body></html>'
     )
   })
 
@@ -779,7 +784,7 @@ describe('<HasIslands /> Component with path alias with vite-tsconfig-paths', ()
     const res = await app.request('/has-islands')
     expect(res.status).toBe(200)
     expect(await res.text()).toBe(
-      '<html><body><honox-island component-name="/mocks/app-alias-tsconfig-paths/islands/Counter.tsx" data-serialized-props="{}"><div>Counter</div></honox-island><script type="module" async="" src="/app/client.ts"></script></body></html>'
+      '<html><body><honox-island component-name="/mocks/app-alias-tsconfig-paths/islands/Counter.tsx" data-serialized-props="{&quot;format&quot;:&quot;honox/island-props&quot;,&quot;version&quot;:1,&quot;data&quot;:{}}"><div>Counter</div></honox-island><script type="module" async="" src="/app/client.ts"></script></body></html>'
     )
   })
 
@@ -819,7 +824,7 @@ describe('Island Components with Preserved Files', () => {
     const res = await app.request('/foo')
     expect(res.status).toBe(404)
     expect(await res.text()).toBe(
-      '<html><head><title>Not Found</title><script type="module" async="" src="/app/client.ts"></script></head><body><honox-island component-name="/mocks/app-islands-in-preserved/islands/Counter.tsx" data-serialized-props="{}"><div id=""><p>Count: 0</p><button>Increment</button></div></honox-island></body></html>'
+      '<html><head><title>Not Found</title><script type="module" async="" src="/app/client.ts"></script></head><body><honox-island component-name="/mocks/app-islands-in-preserved/islands/Counter.tsx" data-serialized-props="{&quot;format&quot;:&quot;honox/island-props&quot;,&quot;version&quot;:1,&quot;data&quot;:{}}"><div id=""><p>Count: 0</p><button>Increment</button></div></honox-island></body></html>'
     )
   })
 
@@ -827,7 +832,7 @@ describe('Island Components with Preserved Files', () => {
     const res = await app.request('/throw_error')
     expect(res.status).toBe(500)
     expect(await res.text()).toBe(
-      '<html><head><title>Internal Server Error</title><script type="module" async="" src="/app/client.ts"></script></head><body><honox-island component-name="/mocks/app-islands-in-preserved/islands/Counter.tsx" data-serialized-props="{}"><div id=""><p>Count: 0</p><button>Increment</button></div></honox-island></body></html>'
+      '<html><head><title>Internal Server Error</title><script type="module" async="" src="/app/client.ts"></script></head><body><honox-island component-name="/mocks/app-islands-in-preserved/islands/Counter.tsx" data-serialized-props="{&quot;format&quot;:&quot;honox/island-props&quot;,&quot;version&quot;:1,&quot;data&quot;:{}}"><div id=""><p>Count: 0</p><button>Increment</button></div></honox-island></body></html>'
     )
   })
 
@@ -835,7 +840,7 @@ describe('Island Components with Preserved Files', () => {
     const res = await app.request('/nested/post')
     expect(res.status).toBe(200)
     expect(await res.text()).toBe(
-      '<html><head><title></title><script type="module" async="" src="/app/client.ts"></script></head><body><honox-island component-name="/mocks/app-islands-in-preserved/islands/Counter.tsx" data-serialized-props="{}"><div id=""><p>Count: 0</p><button>Increment</button></div></honox-island><h1>Hello MDX</h1></body></html>'
+      '<html><head><title></title><script type="module" async="" src="/app/client.ts"></script></head><body><honox-island component-name="/mocks/app-islands-in-preserved/islands/Counter.tsx" data-serialized-props="{&quot;format&quot;:&quot;honox/island-props&quot;,&quot;version&quot;:1,&quot;data&quot;:{}}"><div id=""><p>Count: 0</p><button>Increment</button></div></honox-island><h1>Hello MDX</h1></body></html>'
     )
   })
 })
@@ -1189,5 +1194,97 @@ describe('Renderer loading when mounted with special route patterns', () => {
         })
       })
     })
+  })
+})
+
+describe('Island props typed envelope', () => {
+  const ROUTES = import.meta.glob('../mocks/app-island-props/routes/**/[a-z[-][a-z-_[]*.(tsx|ts)', {
+    eager: true,
+  })
+  const RENDERER = import.meta.glob('../mocks/app-island-props/routes/**/_renderer.tsx', {
+    eager: true,
+  })
+  const ERROR = import.meta.glob('../mocks/app-island-props/routes/**/_error.tsx', {
+    eager: true,
+  })
+
+  const app = createApp({
+    root: '../mocks/app-island-props/routes',
+    ROUTES: ROUTES as any,
+    RENDERER: RENDERER as any,
+    ERROR: ERROR as any,
+  })
+
+  const RICH_ISLAND_COMPONENT = '/mocks/app-island-props/islands/RichPropsIsland.tsx'
+
+  const decodeAttributeEntities = (value: string): string =>
+    value
+      .replaceAll('&quot;', '"')
+      .replaceAll('&#39;', "'")
+      .replaceAll('&lt;', '<')
+      .replaceAll('&gt;', '>')
+      .replaceAll('&amp;', '&')
+
+  const getSerializedPropsAttribute = (html: string, componentName: string): string => {
+    const nameIndex = html.indexOf(`component-name="${componentName}"`)
+    expect(nameIndex).toBeGreaterThanOrEqual(0)
+    const attributeMatch = html.slice(nameIndex).match(/data-serialized-props="([^"]*)"/)
+    expect(attributeMatch).not.toBeNull()
+    return decodeAttributeEntities(attributeMatch?.[1] ?? '')
+  }
+
+  it('Should round-trip Date and Map props through the versioned typed envelope', async () => {
+    const res = await app.request('/rich-props')
+    expect(res.status).toBe(200)
+    const html = await res.text()
+
+    // Server rendering received the real Date and Map objects.
+    expect(html).toContain('Detail Page')
+    expect(html).toContain('2026-12-03T08:30:00.000Z')
+    expect(html).toContain('views: 2048')
+    expect(html).toContain('likes: 512')
+
+    const serialized = getSerializedPropsAttribute(html, RICH_ISLAND_COMPONENT)
+    const envelope = JSON.parse(serialized)
+    expect(envelope.format).toBe('honox/island-props')
+    expect(envelope.version).toBe(1)
+
+    // The client runtime decoder restores the rich prototypes, so after
+    // hydration a click still sees a Date and a Map instead of a string
+    // and an empty object.
+    const props = parseIslandProps(serialized)
+    expect(props.title).toBe('Detail Page')
+    expect(props.createdAt).toBeInstanceOf(Date)
+    expect((props.createdAt as Date).toISOString()).toBe('2026-12-03T08:30:00.000Z')
+    expect(props.metadata).toBeInstanceOf(Map)
+    expect([...(props.metadata as Map<string, number>).entries()]).toEqual([
+      ['views', 2048],
+      ['likes', 512],
+    ])
+    expect(props.tags).toBeInstanceOf(Set)
+    expect([...(props.tags as Set<string>)]).toEqual(['breaking', 'featured'])
+  })
+
+  it('Should reject props over the size gate instead of embedding them in HTML', async () => {
+    const res = await app.request('/too-large')
+    expect(res.status).toBe(500)
+    const body = await res.text()
+
+    expect(body).toMatch(/Island props error/)
+    expect(body).toMatch(/exceeds the maximum of 131072 bytes/)
+    // The 200KB-class list result must not be serialized into the page.
+    expect(body).not.toContain('result-item-5999')
+    expect(body).not.toContain('data-serialized-props=')
+  })
+
+  it('Should not embed sensitive credential keys or values in the HTML', async () => {
+    const res = await app.request('/secret-props')
+    expect(res.status).toBe(500)
+    const body = await res.text()
+
+    expect(body).toMatch(/loginToken/)
+    expect(body).toMatch(/Island props error/)
+    expect(body).not.toContain('SECRET_LOGIN_TOKEN_VALUE_9f3a')
+    expect(body).not.toContain('data-serialized-props=')
   })
 })

@@ -18,8 +18,12 @@ import {
   jsxIdentifier,
   jsxOpeningElement,
   jsxSpreadAttribute,
+  numericLiteral,
+  objectExpression,
+  objectProperty,
   memberExpression,
   metaProperty,
+  stringLiteral as babelStringLiteral,
   returnStatement,
   stringLiteral,
   variableDeclaration,
@@ -36,7 +40,41 @@ const require = createRequire(import.meta.url)
 const generate: typeof BabelGenerator.default = require('@babel/generator').default
 const traverse: typeof BabelTraverse.default = require('@babel/traverse').default
 
-function addSSRCheck(funcName: string, componentName: string, componentExport?: string) {
+export type IslandPropsSerializationOptions = {
+  maxSerializedBytes?: number
+  onSensitiveKey?: 'throw' | 'redact'
+  redactionPlaceholder?: string
+}
+
+const createSerializationOptionsExpression = (options: IslandPropsSerializationOptions) => {
+  const properties = []
+  if (options.maxSerializedBytes !== undefined) {
+    properties.push(
+      objectProperty(identifier('maxSerializedBytes'), numericLiteral(options.maxSerializedBytes))
+    )
+  }
+  if (options.onSensitiveKey !== undefined) {
+    properties.push(
+      objectProperty(identifier('onSensitiveKey'), babelStringLiteral(options.onSensitiveKey))
+    )
+  }
+  if (options.redactionPlaceholder !== undefined) {
+    properties.push(
+      objectProperty(
+        identifier('redactionPlaceholder'),
+        babelStringLiteral(options.redactionPlaceholder)
+      )
+    )
+  }
+  return objectExpression(properties)
+}
+
+function addSSRCheck(
+  funcName: string,
+  componentName: string,
+  componentExport?: string,
+  serializationOptions?: IslandPropsSerializationOptions
+) {
   const isSSR = memberExpression(
     memberExpression(metaProperty(identifier('import'), identifier('meta')), identifier('env')),
     identifier('SSR')
@@ -49,6 +87,14 @@ function addSSRCheck(funcName: string, componentName: string, componentExport?: 
   ]
   if (componentExport && componentExport !== 'default') {
     props.push(jsxAttribute(jsxIdentifier('componentExport'), stringLiteral(componentExport)))
+  }
+  if (serializationOptions && Object.keys(serializationOptions).length > 0) {
+    props.push(
+      jsxAttribute(
+        jsxIdentifier('serializationOptions'),
+        jsxExpressionContainer(createSerializationOptionsExpression(serializationOptions))
+      )
+    )
   }
 
   const ssrElement = jsxElement(
@@ -67,7 +113,11 @@ function addSSRCheck(funcName: string, componentName: string, componentExport?: 
   return functionExpression(null, [identifier('props')], blockStatement([returnStmt]))
 }
 
-export const transformJsxTags = (contents: string, componentName: string) => {
+export const transformJsxTags = (
+  contents: string,
+  componentName: string,
+  serializationOptions?: IslandPropsSerializationOptions
+) => {
   const ast = parse(contents, {
     sourceType: 'module',
     plugins: ['typescript', 'jsx'],
@@ -122,7 +172,12 @@ export const transformJsxTags = (contents: string, componentName: string) => {
           }
           isTransformed = true
 
-          const wrappedFunction = addSSRCheck(specifier.local.name, componentName, exportAs)
+          const wrappedFunction = addSSRCheck(
+            specifier.local.name,
+            componentName,
+            exportAs,
+            serializationOptions
+          )
           const wrappedFunctionId = identifier('Wrapped' + specifier.local.name)
           path.insertBefore(
             variableDeclaration('const', [variableDeclarator(wrappedFunctionId, wrappedFunction)])
@@ -173,7 +228,12 @@ export const transformJsxTags = (contents: string, componentName: string) => {
             )
           }
 
-          const wrappedFunction = addSSRCheck(originalFunctionId.name, componentName)
+          const wrappedFunction = addSSRCheck(
+            originalFunctionId.name,
+            componentName,
+            undefined,
+            serializationOptions
+          )
           const wrappedFunctionId = identifier('Wrapped' + functionName)
           path.replaceWith(
             variableDeclaration('const', [variableDeclarator(wrappedFunctionId, wrappedFunction)])
@@ -205,6 +265,12 @@ export type IslandComponentsOptions = {
   isIsland?: IsIsland
   islandDir?: string
   reactApiImportSource?: string
+  /**
+   * Policy for the versioned typed envelope used to serialize island props
+   * into `data-serialized-props` (size gate and sensitive-key handling).
+   * Only JSON-safe fields are propagated into the generated SSR wrapper.
+   */
+  islandProps?: IslandPropsSerializationOptions
 }
 
 export function islandComponents(options?: IslandComponentsOptions): Plugin {
@@ -240,7 +306,7 @@ export function islandComponents(options?: IslandComponentsOptions): Plugin {
     },
 
     async load(id) {
-      if (/\/honox\/.*?\/(?:server|vite)\/components\//.test(id)) {
+      if (/\/(?:honox\/.*?|src\/)(?:server|vite)\/components\//.test(id)) {
         if (!reactApiImportSource) {
           return
         }
@@ -256,7 +322,7 @@ export function islandComponents(options?: IslandComponentsOptions): Plugin {
       if (match) {
         const componentName = match[0]
         const contents = await fs.readFile(id, 'utf-8')
-        const code = transformJsxTags(contents, componentName)
+        const code = transformJsxTags(contents, componentName, options?.islandProps)
         if (code) {
           return {
             code,

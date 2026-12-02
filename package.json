@@ -33,6 +33,7 @@
     "./constants": "./dist/constants.js",
     "./factory": "./dist/factory/index.js",
     "./factory/factory": "./dist/factory/factory.js",
+    "./island-props": "./dist/island-props.js",
     "./server": "./dist/server/index.js",
     "./server/base": "./dist/server/base.js",
     "./server/components": "./dist/server/components/index.js",

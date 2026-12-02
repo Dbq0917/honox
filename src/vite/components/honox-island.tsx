@@ -5,6 +5,8 @@ import {
   DATA_SERIALIZED_PROPS,
   DATA_HONO_TEMPLATE,
 } from '../../constants'
+import { serializeIslandProps } from '../../island-props'
+import type { IslandPropsSerializeOptions } from '../../island-props'
 
 const inIsland = Symbol()
 const inChildren = Symbol()
@@ -23,12 +25,14 @@ export const HonoXIsland = ({
   componentExport,
   Component,
   props,
+  serializationOptions,
 }: {
   componentName: string
   componentExport: string
   Component: Function
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   props: any
+  serializationOptions?: IslandPropsSerializeOptions
 }) => {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const elementProps: Record<string, any> = {}
@@ -50,7 +54,7 @@ export const HonoXIsland = ({
       {...{
         [COMPONENT_NAME]: componentName,
         [COMPONENT_EXPORT]: componentExport || undefined,
-        [DATA_SERIALIZED_PROPS]: JSON.stringify(restProps),
+        [DATA_SERIALIZED_PROPS]: serializeIslandProps(restProps, serializationOptions),
       }}
     >
       <IslandContext.Provider value={{ ...islandState, [inIsland]: true }}>

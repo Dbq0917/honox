@@ -5,6 +5,7 @@ import {
   DATA_HONO_TEMPLATE,
   DATA_SERIALIZED_PROPS,
 } from '../constants.js'
+import { parseIslandProps } from '../island-props.js'
 import type {
   CreateChildren,
   CreateElement,
@@ -68,7 +69,7 @@ export const createClient = async <E = Node>(options?: ClientOptions<E>) => {
           const Component = await file[exportName]
 
           const serializedProps = element.attributes.getNamedItem(DATA_SERIALIZED_PROPS)?.value
-          const props = JSON.parse(serializedProps ?? '{}') as Record<string, unknown>
+          const props = parseIslandProps(serializedProps)
 
           const hydrate = options?.hydrate ?? render
           // The fallback cast is unsound when `E` is specialized without

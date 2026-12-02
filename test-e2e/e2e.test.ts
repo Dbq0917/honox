@@ -137,3 +137,33 @@ test('/app/nested', async ({ page }) => {
   const contentH1 = await page.textContent('h1')
   expect(contentH1).toBe('Nested')
 })
+
+test('rich props (Date, Map, Set) survive hydration and a click re-render', async ({ page }) => {
+  await page.goto('/rich-detail')
+  await page.waitForSelector('body[data-client-loaded]')
+
+  const container = page.locator('id=rich-detail')
+  await expect(container.locator('[data-testid="date-type"]')).toHaveText('Date')
+  await expect(container.locator('[data-testid="date-value"]')).toHaveText(
+    '2026-12-03T08:30:00.000Z'
+  )
+  await expect(container.locator('[data-testid="map-type"]')).toHaveText('Map')
+  await expect(container.locator('[data-testid="map-views"]')).toHaveText('2048')
+  await expect(container.locator('[data-testid="set-type"]')).toHaveText('Set')
+  await expect(container.locator('[data-testid="tags-value"]')).toHaveText('breaking,featured')
+  await expect(container.locator('[data-testid="clicks"]')).toHaveText('0')
+
+  await container.locator('button').click()
+  await expect(container.locator('[data-testid="clicks"]')).toHaveText('1')
+
+  // The click triggers a client re-render; the revived rich types must still
+  // be real Date/Map/Set instances (the original bug degraded them to a
+  // string and an empty object after hydration).
+  await expect(container.locator('[data-testid="date-type"]')).toHaveText('Date')
+  await expect(container.locator('[data-testid="date-value"]')).toHaveText(
+    '2026-12-03T08:30:00.000Z'
+  )
+  await expect(container.locator('[data-testid="map-type"]')).toHaveText('Map')
+  await expect(container.locator('[data-testid="map-views"]')).toHaveText('2048')
+  await expect(container.locator('[data-testid="set-type"]')).toHaveText('Set')
+})

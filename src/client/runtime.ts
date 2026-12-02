@@ -5,6 +5,7 @@ import {
   DATA_HONO_TEMPLATE,
   DATA_SERIALIZED_PROPS,
 } from '../constants.js'
+import { parseIslandProps } from '../island-props.js'
 import type { CreateChildren, CreateElement, HydrateComponent } from '../types.js'
 import { isComment, isElement, isProperText, isTemplateElement } from './utils/dom.js'
 
@@ -124,7 +125,7 @@ export const buildCreateChildrenFn = <E = Node>(
           component = await importComponent(componentName, exportName)
         }
         if (component) {
-          const props = JSON.parse(child.getAttribute(DATA_SERIALIZED_PROPS) || '{}')
+          const props = parseIslandProps(child.getAttribute(DATA_SERIALIZED_PROPS))
           await setChildrenFromTemplate(props, child)
           children.push(
             await createElement(component, {

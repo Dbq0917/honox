@@ -1,3 +1,4 @@
+import { serializeIslandProps } from '../island-props'
 import { buildCreateChildrenFn } from './runtime'
 
 describe('buildCreateChildrenFn', () => {
@@ -108,5 +109,61 @@ describe('buildCreateChildrenFn', () => {
       type: 'TEMPLATE',
       props: { children: [], id: 'SEARCH:1', key: 1 },
     })
+  })
+
+  it('should restore typed envelope values (Date and Map) for nested islands', async () => {
+    const createElement = vi.fn((type, props) => ({ type, props }))
+    const RichIsland = () => null
+    const importComponent = vi.fn(async () => RichIsland)
+    const createChildren = buildCreateChildrenFn(createElement, importComponent)
+
+    const createdAt = new Date('2026-12-03T08:30:00.000Z')
+    const metadata = new Map<string, number>([
+      ['views', 128],
+      ['likes', 42],
+    ])
+    const serializedProps = serializeIslandProps({
+      title: 'Detail',
+      createdAt,
+      metadata,
+      tags: new Set(['news', 'featured']),
+    })
+
+    const island = document.createElement('honox-island')
+    island.setAttribute('component-name', '/app/islands/RichIsland.tsx')
+    island.setAttribute('data-serialized-props', serializedProps)
+
+    const [richIsland] = await createChildren([island] as unknown as NodeListOf<ChildNode>)
+    const props = (richIsland as { props: Record<string, unknown> }).props
+
+    expect(props.title).toBe('Detail')
+    expect(props.key).toBe(1)
+    expect(props.createdAt).toBeInstanceOf(Date)
+    expect((props.createdAt as Date).toISOString()).toBe('2026-12-03T08:30:00.000Z')
+    expect(props.metadata).toBeInstanceOf(Map)
+    expect([...(props.metadata as Map<string, number>).entries()]).toEqual([
+      ['views', 128],
+      ['likes', 42],
+    ])
+    expect(props.tags).toBeInstanceOf(Set)
+    expect([...(props.tags as Set<string>)]).toEqual(['news', 'featured'])
+  })
+
+  it('should keep parsing legacy raw JSON props without an envelope', async () => {
+    const createElement = vi.fn((type, props) => ({ type, props }))
+    const LegacyIsland = () => null
+    const importComponent = vi.fn(async () => LegacyIsland)
+    const createChildren = buildCreateChildrenFn(createElement, importComponent)
+
+    const island = document.createElement('honox-island')
+    island.setAttribute('component-name', '/app/islands/LegacyIsland.tsx')
+    island.setAttribute('data-serialized-props', '{"createdAt":"2026-01-01T00:00:00.000Z"}')
+
+    const [legacyIsland] = await createChildren([island] as unknown as NodeListOf<ChildNode>)
+    const props = (legacyIsland as { props: Record<string, unknown> }).props
+
+    // Legacy payloads stay plain JSON (the old behavior) and remain hydratable.
+    expect(props.createdAt).toBe('2026-01-01T00:00:00.000Z')
+    expect(props.createdAt).not.toBeInstanceOf(Date)
   })
 })

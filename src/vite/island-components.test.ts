@@ -21,6 +21,19 @@ export default WrappedBadge;`
     )
   })
 
+  it('Should thread island props policy into the SSR wrapper', () => {
+    const code = `export default function Badge() {
+      return <h1>Hello</h1>
+    }`
+    const result = transformJsxTags(code, 'Badge.tsx', {
+      maxSerializedBytes: 2048,
+      onSensitiveKey: 'redact',
+    })
+    expect(result).toMatch(
+      /<HonoXIsland componentName="Badge\.tsx" Component=\{BadgeOriginal\} props=\{props\} serializationOptions=\{\{\s*maxSerializedBytes: 2048,\s*onSensitiveKey: "redact"\s*\}\}\s*\/>/
+    )
+  })
+
   it('Should add component-wrapper and component-name attribute for named export', () => {
     const code = `function Badge() {
       return <h1>Hello</h1>

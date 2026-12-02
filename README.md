@@ -424,6 +424,63 @@ export default function Component() {
 }
 ```
 
+### Island props serialization
+
+Island props cross the server/HTML/client boundary through the
+`data-serialized-props` attribute. They are encoded as a **versioned typed
+envelope** instead of a bare `JSON.stringify` result:
+
+```json
+{ "format": "honox/island-props", "version": 1, "data": { "...props": "..." } }
+```
+
+- Rich values round-trip faithfully: `Date`, `Map`, `Set`, `RegExp`, and
+  `bigint` are tagged inside the envelope and revived with their original
+  prototype on the client. A `Date` passed to an island is still a `Date`
+  after hydration and a button-triggered re-render, and a `Map` stays a
+  `Map` instead of becoming `{}`.
+- Plain JSON attribute strings written by older HonoX versions are still
+  parsed as ordinary props, so existing HTML and mixed versions keep working.
+- A size gate rejects envelopes larger than 128 KiB (UTF-8 bytes) with an
+  `IslandPropsError` (`ISLAND_PROPS_TOO_LARGE`) instead of embedding large
+  datasets — for example a 200KB list result — in the HTML. Fetch large
+  lists on the client or raise the limit.
+- Keys that look like credentials or secrets (`token`, `password`,
+  `authorization`, `apiKey`, `cookie`, ...) are rejected by default with
+  `ISLAND_PROPS_SENSITIVE_KEY`, so login credentials never appear in the
+  page source. Set `onSensitiveKey: 'redact'` to replace matching values with
+  a placeholder instead.
+
+The policy is configurable globally (for example in the server entry):
+
+```ts
+import { configureIslandPropsPolicy } from 'honox/client'
+
+configureIslandPropsPolicy({
+  maxSerializedBytes: 256 * 1024,
+  onSensitiveKey: 'redact',
+  redactionPlaceholder: '[redacted]',
+  sensitiveKeyPatterns: [/password/i, /token/i, /secret/i, /custom-key/i],
+})
+```
+
+The JSON-safe policy can also be passed to the Vite plugin, which threads it
+into the generated server-rendered island wrapper:
+
+```ts
+honox({
+  islandComponents: {
+    islandProps: {
+      maxSerializedBytes: 64 * 1024,
+      onSensitiveKey: 'throw',
+    },
+  },
+})
+```
+
+The codec is exported from `honox/client` (`serializeIslandProps`,
+`parseIslandProps`, `IslandPropsError`, ...) for custom client runtimes.
+
 ## BYOR - Bring Your Own Renderer
 
 You can bring your own renderer using a UI library like React, Preact, Solid, or others.
