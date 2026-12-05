@@ -31,6 +31,10 @@ describe('Basic', () => {
         method: 'ALL',
       },
       {
+        path: '/article',
+        method: 'GET',
+      },
+      {
         path: '/about/:name/address',
         method: 'GET',
       },
@@ -110,7 +114,7 @@ describe('Basic', () => {
         method: 'GET',
       },
     ]
-    expect(app.routes).toHaveLength(69)
+    expect(app.routes).toHaveLength(72)
     expect(app.routes).toEqual(
       expect.arrayContaining(
         routes.map(({ path, method }) => {
@@ -176,6 +180,37 @@ describe('Basic', () => {
     const res = await app.request('/post')
     expect(res.status).toBe(200)
     expect(await res.text()).toContain('<h1>Hello MDX</h1>')
+  })
+
+  it('Should render the article state/queue demo with all island blocks', async () => {
+    const res = await app.request('/article')
+    expect(res.status).toBe(200)
+    const html = await res.text()
+
+    expect(html).toContain('data-article-path="/article"')
+    expect(html).toContain('<h1>岛屿式内容站：一篇三屏文章的状态与次序</h1>')
+
+    // Read count under the title starts from the server prop.
+    expect(html).toContain('id="article-read-count"')
+    expect(html).toContain('data-read-count="128"')
+    expect(html).toContain('component-name="/mocks/app/islands/article/ReadCount.tsx"')
+
+    // Three first-screen blocks are server-rendered in document order.
+    expect(html).toContain('id="warm-block-0"')
+    expect(html).toContain('id="warm-block-1"')
+    expect(html).toContain('id="warm-block-2"')
+    expect(html).toContain('data-warm-state="warming"')
+    expect(html.indexOf('warm-block-0')).toBeLessThan(html.indexOf('warm-block-1'))
+    expect(html.indexOf('warm-block-1')).toBeLessThan(html.indexOf('warm-block-2'))
+
+    // Marks board, mount-order board and screen-keeper flow are present.
+    expect(html).toContain('id="article-marks"')
+    expect(html).toContain('data-marks-count="0"')
+    expect(html).toContain('id="mount-order-board"')
+    expect(html).toContain('id="article-flow-host"')
+    expect(html).toContain('id="article-flow-next"')
+    expect(html).toContain('id="article-flow-exit"')
+    expect(html).toContain('component-name="/mocks/app/islands/article/ArticleFlow.tsx"')
   })
 
   it('Should return 500 response - /throw_error', async () => {

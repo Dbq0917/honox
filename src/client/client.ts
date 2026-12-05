@@ -12,6 +12,8 @@ import type {
   HydrateComponent,
   TriggerHydration,
 } from '../types.js'
+import { createMountQueue } from './mount-queue.js'
+import type { MountQueue } from './mount-queue.js'
 import { isTemplateElement } from './utils/dom.js'
 import { filterByPattern } from './utils/filter.js'
 
@@ -29,6 +31,12 @@ export type ClientOptions<E = Node> = {
    * Trigger hydration on your own
    */
   triggerHydration?: TriggerHydration
+  /**
+   * Ordered queue used to hydrate island blocks. When omitted a shared FIFO
+   * queue is created: islands mount in document/arrival order and the same
+   * element is only pushed by one in-flight pusher.
+   */
+  mountQueue?: MountQueue
   ISLAND_FILES?: Record<string, () => Promise<unknown>>
   /**
    * @deprecated
@@ -52,62 +60,71 @@ export const createClient = async <E = Node>(options?: ClientOptions<E>) => {
       ]
     )
 
-  const hydrateComponent: HydrateComponent = async (document) => {
-    const filePromises = Object.keys(FILES).map(async (filePath) => {
-      const componentName = filePath
-      const elements = document.querySelectorAll(
-        `[${COMPONENT_NAME}="${componentName}"]:not([data-hono-hydrated])`
-      )
-      if (elements) {
-        const elementPromises = Array.from(elements).map(async (element) => {
-          element.setAttribute('data-hono-hydrated', 'true') // mark as hydrated
-          const exportName = element.getAttribute(COMPONENT_EXPORT) || 'default'
+  const mountQueue = options?.mountQueue ?? createMountQueue()
 
-          const fileCallback = FILES[filePath] as FileCallback
-          const file = await fileCallback()
-          const Component = await file[exportName]
+  const hydrateIslandElement = async (filePath: string, element: Element) => {
+    const exportName = element.getAttribute(COMPONENT_EXPORT) || 'default'
 
-          const serializedProps = element.attributes.getNamedItem(DATA_SERIALIZED_PROPS)?.value
-          const props = JSON.parse(serializedProps ?? '{}') as Record<string, unknown>
+    const fileCallback = FILES[filePath] as FileCallback
+    const file = await fileCallback()
+    const Component = await file[exportName]
 
-          const hydrate = options?.hydrate ?? render
-          // The fallback cast is unsound when `E` is specialized without
-          // `options.createElement`: hono's `createElement` returns `JSXNode`,
-          // not `E`. Callers that customize `E` must supply their own
-          // `createElement` (and a matching `hydrate`).
-          const createElement = options?.createElement ?? (createElementHono as CreateElement<E>)
+    const serializedProps = element.attributes.getNamedItem(DATA_SERIALIZED_PROPS)?.value
+    const props = JSON.parse(serializedProps ?? '{}') as Record<string, unknown>
 
-          let maybeTemplate: ChildNode | null | undefined =
-            element.childNodes[element.childNodes.length - 1]
-          while (isTemplateElement(maybeTemplate)) {
-            const propKey = maybeTemplate.getAttribute(DATA_HONO_TEMPLATE)
-            if (propKey == null) {
-              break
-            }
+    const hydrate = options?.hydrate ?? render
+    // The fallback cast is unsound when `E` is specialized without
+    // `options.createElement`: hono's `createElement` returns `JSXNode`,
+    // not `E`. Callers that customize `E` must supply their own
+    // `createElement` (and a matching `hydrate`).
+    const createElement = options?.createElement ?? (createElementHono as CreateElement<E>)
 
-            let createChildren = options?.createChildren
-            if (!createChildren) {
-              const { buildCreateChildrenFn } = await import('./runtime')
-              const importComponent = async (name: string, exportName = 'default') => {
-                const fileCallback = FILES[name] as FileCallback | undefined
-                return fileCallback ? (await fileCallback())[exportName] : undefined
-              }
-              createChildren = buildCreateChildrenFn<E>(createElement, importComponent)
-            }
-            props[propKey] = await createChildren(maybeTemplate.content.childNodes)
-
-            maybeTemplate = maybeTemplate.previousSibling
-          }
-
-          const newElem = await createElement(Component, props)
-          // @ts-expect-error default `render` cause a type error
-          await hydrate(newElem, element)
-        })
-        await Promise.all(elementPromises)
+    let maybeTemplate: ChildNode | null | undefined =
+      element.childNodes[element.childNodes.length - 1]
+    while (isTemplateElement(maybeTemplate)) {
+      const propKey = maybeTemplate.getAttribute(DATA_HONO_TEMPLATE)
+      if (propKey == null) {
+        break
       }
+
+      let createChildren = options?.createChildren
+      if (!createChildren) {
+        const { buildCreateChildrenFn } = await import('./runtime')
+        const importComponent = async (name: string, exportName = 'default') => {
+          const fileCallback = FILES[name] as FileCallback | undefined
+          return fileCallback ? (await fileCallback())[exportName] : undefined
+        }
+        createChildren = buildCreateChildrenFn<E>(createElement, importComponent)
+      }
+      props[propKey] = await createChildren(maybeTemplate.content.childNodes)
+
+      maybeTemplate = maybeTemplate.previousSibling
+    }
+
+    const newElem = await createElement(Component, props)
+    // @ts-expect-error default `render` cause a type error
+    await hydrate(newElem, element)
+  }
+
+  const hydrateComponent: HydrateComponent = async (document) => {
+    const islandElements = Array.from(
+      document.querySelectorAll(`[${COMPONENT_NAME}]:not([data-hono-hydrated])`)
+    ).filter((element): element is Element => {
+      const filePath = element.getAttribute(COMPONENT_NAME)
+      return filePath !== null && Object.prototype.hasOwnProperty.call(FILES, filePath)
     })
 
-    await Promise.all(filePromises)
+    const hydrationJobs = islandElements.map((element) => {
+      const filePath = element.getAttribute(COMPONENT_NAME) as string
+      // Mark first; the queue additionally coalesces duplicate element pushes.
+      element.setAttribute('data-hono-hydrated', 'true')
+      return mountQueue.enqueue(() => hydrateIslandElement(filePath, element), {
+        key: element,
+        label: filePath,
+      })
+    })
+
+    await Promise.all(hydrationJobs)
   }
 
   const triggerHydration =
