@@ -1049,6 +1049,87 @@ export default defineConfig({
 
 This disables Vite's optimization of `process.env`, allowing your built application to access environment variables as expected. For more details, see [issue #307](https://github.com/honojs/honox/issues/307#issuecomment-3179529432).
 
+## Maintenance Mode (Read-Only Switch)
+
+HonoX ships a small file-backed maintenance switch for release freezes: flip one switch and every instance sharing the state directory rejects writes together, while the page header, the JSON API and the write guard all read the same state.
+
+The implementation lives in [`src/server/maintenance`](./src/server/maintenance) (server store, guard, control router and header component) and [`src/client/maintenance-banner.ts`](./src/client/maintenance-banner.ts) (live banner for already-open tabs).
+
+### Guarantees
+
+- **All instances reject writes together** — the state is a JSON file; every request re-checks the file signature, so a toggle on one process/instance converges on the others without an in-memory broadcast.
+- **One source for header and API** — `MaintenanceBanner`, `GET /maintenance/state` and `maintenanceGuard` use the same `MaintenanceStore`; the header exposes `data-mode`/`data-revision` matching the API payload.
+- **No half-written state** — updates are written to a temp file and atomically renamed. A corrupt/truncated file is quarantined (`.corrupt-<timestamp>`), logged and replaced by a safe fallback instead of turning into a site-wide 500.
+- **Upgrade from the old boolean marker** — a legacy `maintenance.flag` containing `true`/`false`/`1`/`0`/`on`/`off` (or an empty marker) is parsed and migrated to the versioned JSON format.
+- **Survives restarts** — the switch is persisted; a new process boots with the same mode and revision.
+- **Audit trail** — every switch, migration and corruption event is appended to `maintenance-audit.log.jsonl`.
+- **Live tabs** — the client controller polls the state endpoint, syncs across tabs via `storage` events/`visibilitychange`, updates the banner in place and blocks non-control form submissions. The server guard remains the authoritative gate.
+
+### Server usage
+
+```ts
+import { Hono } from 'hono'
+import {
+  createMaintenanceStore,
+  createMaintenanceRouter,
+  maintenanceGuard,
+  MaintenanceBanner,
+} from 'honox/server'
+
+const store = createMaintenanceStore({ dataDir: './.maintenance' })
+
+const app = new Hono()
+
+// Control plane: GET /maintenance/state and POST /maintenance/toggle.
+// It is intentionally not guarded so the switch can always be turned back off.
+app.route('/maintenance', createMaintenanceRouter(store, { redirectAfter: '/' }))
+
+// Business write routes are rejected with 503 (JSON or an HTML page).
+app.post('/orders', maintenanceGuard({ store }), (c) => c.json({ ok: true }, 201))
+
+// In a _renderer.tsx layout or a page:
+// <MaintenanceBanner store={store} />
+```
+
+Toggle it from anywhere that can reach the control endpoint (or call `store.enable()` / `store.disable()` directly):
+
+```sh
+curl -X POST http://localhost:6173/maintenance/toggle \
+  -H 'content-type: application/json' \
+  -d '{"enabled":true,"reason":"release freeze"}'
+curl http://localhost:6173/maintenance/state
+curl -X POST http://localhost:6173/orders   # -> 503 maintenance_mode
+```
+
+### Live banner on the client
+
+Render `<MaintenanceBanner store={store} />` (or any element with `data-maintenance-root`) and boot the controller once:
+
+```ts
+import { createMaintenanceController } from 'honox/client'
+
+createMaintenanceController({ endpoint: '/maintenance/state', intervalMs: 2000 }).start()
+```
+
+Forms carrying `data-maintenance-control` (the switch itself) are exempt from the client-side submit guard; all other forms are blocked while maintenance is on.
+
+### Demo app and tests
+
+The [`mocks/app`](./mocks/app) fixture includes a working control panel at `/maintenance` with the header banner, the guarded business form (`POST /maintenance/write`), the toggle endpoint (`POST /maintenance/toggle`), the state API (`GET /maintenance/state`) and the audit log. Run the demo server from `mocks/`:
+
+```sh
+cd mocks
+../node_modules/.bin/vite --port 6173 -c ./vite.config.ts
+```
+
+The `mode` test group covers the three acceptance points — write rejection, header/API parity and restart persistence:
+
+```sh
+bun run test:mode          # vitest --run ./src -t mode
+bun run test:unit          # all src unit tests, including store/client coverage
+bun run test:integration:apps
+```
+
 ## Testing
 
 ### Integration tests

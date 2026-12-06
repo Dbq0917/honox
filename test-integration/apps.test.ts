@@ -1,6 +1,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { Hono } from 'hono'
 import { poweredBy } from 'hono/powered-by'
+import { rmSync, writeFileSync } from 'node:fs'
+import { maintenanceStore } from '../mocks/app/lib/maintenance'
 import { createApp } from '../src/server'
 
 describe('Basic', () => {
@@ -110,7 +112,7 @@ describe('Basic', () => {
         method: 'GET',
       },
     ]
-    expect(app.routes).toHaveLength(69)
+    expect(app.routes).toHaveLength(79)
     expect(app.routes).toEqual(
       expect.arrayContaining(
         routes.map(({ path, method }) => {
@@ -1189,5 +1191,146 @@ describe('Renderer loading when mounted with special route patterns', () => {
         })
       })
     })
+  })
+})
+
+describe('Maintenance mode (shared switch)', () => {
+  const ROUTES = import.meta.glob('../mocks/app/routes/**/[a-z[-][a-z[_-]*.(tsx|ts|mdx)', {
+    eager: true,
+  })
+  const NOT_FOUND = import.meta.glob('../mocks/app/routes/**/_404.(ts|tsx)', {
+    eager: true,
+  })
+  const RENDERER = import.meta.glob('../mocks/app/routes/**/_renderer.(ts|tsx)', {
+    eager: true,
+  })
+
+  const app = createApp({
+    root: '../mocks/app/routes',
+    ROUTES: ROUTES as any,
+    NOT_FOUND: NOT_FOUND as any,
+    RENDERER: RENDERER as any,
+  })
+
+  beforeEach(() => {
+    rmSync(maintenanceStore.stateFile, { force: true })
+    rmSync(maintenanceStore.logFile, { force: true })
+    rmSync(maintenanceStore.legacyFile, { force: true })
+  })
+
+  afterAll(() => {
+    maintenanceStore.disable({ actor: 'apps-test-cleanup' })
+  })
+
+  it('serves the shared state as normal by default', async () => {
+    const res = await app.request('/maintenance/state')
+    expect(res.status).toBe(200)
+    expect(res.headers.get('cache-control')).toBe('no-store')
+    await expect(res.json()).resolves.toMatchObject({
+      formatVersion: 1,
+      mode: 'normal',
+      enabled: false,
+    })
+  })
+
+  it('renders the control page with header hook, forms and audit log', async () => {
+    const res = await app.request('/maintenance')
+    expect(res.status).toBe(200)
+    const html = await res.text()
+    expect(html).toContain('发版维护开关')
+    expect(html).toContain('data-maintenance-page')
+    expect(html).toContain('action="/maintenance/toggle"')
+    expect(html).toContain('data-maintenance-control')
+    expect(html).toContain('action="/maintenance/write"')
+    expect(html).toContain('data-business-write-form')
+    // The page mounts the shared header root and the live sync client.
+    expect(html).toContain('data-maintenance-root')
+    expect(html).toContain('/app/maintenance-client.ts')
+  })
+
+  it('rejects the business write with 503 after toggling on and keeps header/API in sync', async () => {
+    const writeBefore = await app.request('/maintenance/write', { method: 'POST' })
+    expect(writeBefore.status).toBe(201)
+
+    const toggle = await app.request('/maintenance/toggle', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ enabled: true, reason: 'integration freeze' }),
+    })
+    expect(toggle.status).toBe(200)
+    await expect(toggle.json()).resolves.toMatchObject({
+      ok: true,
+      state: { enabled: true, mode: 'maintenance', revision: 1 },
+    })
+
+    const stateRes = await app.request('/maintenance/state')
+    const state = await stateRes.json()
+    expect(state).toMatchObject({ enabled: true, revision: 1, reason: 'integration freeze' })
+
+    const blocked = await app.request('/maintenance/write', { method: 'POST' })
+    expect(blocked.status).toBe(503)
+    expect(blocked.headers.get('x-maintenance-mode')).toBe('true')
+    await expect(blocked.json()).resolves.toMatchObject({
+      error: 'maintenance_mode',
+      enabled: true,
+      revision: 1,
+    })
+
+    const blockedHtml = await app.request('/maintenance/write', {
+      method: 'POST',
+      headers: { accept: 'text/html' },
+    })
+    expect(blockedHtml.status).toBe(503)
+    expect(await blockedHtml.text()).toContain('data-maintenance-rejection')
+
+    const page = await app.request('/maintenance')
+    const pageHtml = await page.text()
+    // The server-rendered page header reads the same singleton store as the API.
+    expect(pageHtml).toContain('data-enabled="true"')
+    expect(pageHtml).toContain('data-mode="maintenance"')
+    expect(pageHtml).toContain('data-revision="1"')
+    expect(pageHtml).toContain('data-maintenance-banner')
+    expect(pageHtml).toContain('integration freeze')
+    expect(pageHtml).toContain('data-page-mode="maintenance"')
+    expect(pageHtml).toContain('mode-pill is-on')
+    expect(pageHtml).toContain('data-maintenance-log')
+    expect(pageHtml).toContain('switch')
+  })
+
+  it('accepts a browser form toggle and redirects back to the page', async () => {
+    const on = await app.request('/maintenance/toggle', {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: 'enabled=true&reason=form+toggle',
+      redirect: 'manual',
+    })
+    expect(on.status).toBe(303)
+    expect(on.headers.get('location')).toContain('/maintenance?mode=maintenance')
+
+    const blocked = await app.request('/maintenance/write', { method: 'POST' })
+    expect(blocked.status).toBe(503)
+
+    const off = await app.request('/maintenance/toggle', {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: 'enabled=false',
+      redirect: 'manual',
+    })
+    expect(off.status).toBe(303)
+    expect(off.headers.get('location')).toContain('mode=normal')
+    expect((await app.request('/maintenance/write', { method: 'POST' })).status).toBe(201)
+  })
+
+  it('reads the legacy boolean marker left by the old version', async () => {
+    writeFileSync(maintenanceStore.legacyFile, 'true\n', 'utf8')
+    const res = await app.request('/maintenance/state')
+    expect(res.status).toBe(200)
+    await expect(res.json()).resolves.toMatchObject({
+      mode: 'maintenance',
+      enabled: true,
+      revision: 1,
+    })
+    const migrated = maintenanceStore.readLog().some((entry) => entry.kind === 'migrate')
+    expect(migrated).toBe(true)
   })
 })
